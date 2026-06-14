@@ -1,0 +1,64 @@
+---
+- name: Configure web server (Nginx)
+  hosts: web-server
+  become: yes
+  gather_facts: yes
+
+  tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Install Nginx
+      apt:
+        name: nginx
+        state: present
+
+    - name: Start and enable Nginx
+      service:
+        name: nginx
+        state: started
+        enabled: yes
+
+    - name: Create custom index.html
+      copy:
+        content: |
+          <!DOCTYPE html>
+          <html lang="ru">
+          <head>
+              <meta charset="UTF-8">
+              <title>IaC Deployment</title>
+              <style>
+                  body { font-family: Arial, sans-serif; text-align: center; margin-top: 50px; }
+                  h1 { color: #2c3e50; }
+                  .success { color: green; font-weight: bold; }
+                  .info { color: #2980b9; }
+              </style>
+          </head>
+          <body>
+              <h1>✅ Успешное развертывание в Yandex Cloud</h1>
+              <p class="success">Сервер настроен автоматически с помощью <strong>Terraform + Ansible</strong></p>
+              <p>Публичный IP-адрес: <strong class="info">{{ ansible_default_ipv4.address }}</strong></p>
+              <p>Время развертывания: {{ ansible_date_time.date }} {{ ansible_date_time.time }}</p>
+              <hr>
+              <p><i>Infrastructure as Code — это не больно 😉</i></p>
+          </body>
+          </html>
+        dest: /var/www/html/index.html
+        owner: www-data
+        group: www-data
+        mode: '0644'
+
+    - name: Verify that Nginx is responding
+      uri:
+        url: "http://localhost"
+        status_code: 200
+      register: result
+      until: result.status == 200
+      retries: 3
+      delay: 2
+
+    - name: Print success message
+      debug:
+        msg: "Nginx is running and responding on http://{{ ansible_default_ipv4.address }}"
