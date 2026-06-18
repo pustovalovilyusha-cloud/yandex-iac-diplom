@@ -1,0 +1,56 @@
+---
+- name: Configure web server (Nginx)
+  hosts: web-server
+  become: yes
+  gather_facts: yes
+
+  tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Install Nginx
+      apt:
+        name: nginx
+        state: present
+
+    - name: Start and enable Nginx
+      service:
+        name: nginx
+        state: started
+        enabled: yes
+
+    - name: Create custom index.html
+      copy:
+        content: |
+          <!DOCTYPE html>
+          <html lang="ru">
+          <head>
+              <meta charset="UTF-8">
+              <title>IaC Deployment</title>
+              <style>
+                  body { font-family: Arial, sans-serif; text-align: center; margin-top: 50px; }
+                  h1 { color: #2c3e50; }
+                  .success { color: green; font-weight: bold; }
+              </style>
+          </head>
+          <body>
+              <h1>Успешное развертывание в Yandex Cloud</h1>
+              <p class="success">Сервер настроен автоматически с помощью <strong>Terraform + Sansible</strong></p>
+              <p>IP-адрес: {{ ansible_default_ipv4.address }}</p>
+          </body>
+          </html>
+        dest: /var/www/html/index.html
+        owner: www-data
+        group: www-data
+        mode: '0644'
+
+    - name: Verify that Nginx is responding
+      uri:
+        url: "http://localhost"
+        status_code: 200
+      register: result
+      until: result.status == 200
+      retries: 3
+      delay: 2
