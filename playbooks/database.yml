@@ -1,0 +1,78 @@
+---
+- name: Configure database server (PostgreSQL)
+  hosts: db-server
+  become: yes
+  gather_facts: yes
+
+  vars:
+    pg_user: "pguser"
+    pg_password: "{{ lookup('env', 'PG_PASSWORD') | default('password123', true) }}"
+    pg_database: "testdb"
+
+  tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Install PostgreSQL and required Python module
+      apt:
+        name:
+          - postgresql
+          - postgresql-contrib
+          - python3-psycopg2
+        state: present
+
+    - name: Ensure PostgreSQL is running
+      service:
+        name: postgresql
+        state: started
+        enabled: yes
+
+    - name: Create application database user
+      postgresql_user:
+        name: "{{ pg_user }}"
+        password: "{{ pg_password }}"
+        role_attr_flags: CREATEDB,LOGIN
+        state: present
+      become_user: postgres
+
+    - name: Create application database
+      postgresql_db:
+        name: "{{ pg_database }}"
+        owner: "{{ pg_user }}"
+        state: present
+      become_user: postgres
+
+    - name: Configure PostgreSQL to listen on all interfaces
+      lineinfile:
+        path: /etc/postgresql/12/main/postgresql.conf
+        regexp: '^#?listen_addresses'
+        line: "listen_addresses = '*'"
+      notify: restart postgresql
+
+    - name: Allow connections from any IP (for demo)
+      lineinfile:
+        path: /etc/postgresql/12/main/pg_hba.conf
+        line: "host    {{ pg_database }}    {{ pg_user }}    0.0.0.0/0    md5"
+        insertafter: EOF
+      notify: restart postgresql
+
+    - name: Test database connectivity (from localhost)
+      postgresql_query:
+        db: "{{ pg_database }}"
+        login_user: "{{ pg_user }}"
+        login_password: "{{ pg_password }}"
+        query: "SELECT 'OK' AS test"
+      become_user: postgres
+      register: db_test
+
+    - name: Print database test result
+      debug:
+        msg: "Database test query result: {{ db_test.query_result }}"
+
+  handlers:
+    - name: restart postgresql
+      service:
+        name: postgresql
+        state: restarted
